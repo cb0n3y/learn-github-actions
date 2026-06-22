@@ -1,0 +1,40 @@
+name: Check YAML and Vagrantfile
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+    lint-yaml:
+        runs-on: self-hosted
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+              with:
+                fetch-depth: 0
+                ref: main
+            
+            - name: Install yamllint
+              run: pip install yamllint
+            
+            - name: Validate YAML files
+              run: |
+                find . -name '*.yml' -o -name '*.yaml' | \
+                xargs -I {} yamllint -c .yamllint {}
+
+    lint-vagrantfile:
+        runs-on: self-hosted
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+              with:
+                fetch-depth: 0
+                ref: main
+            
+            - name: Check Vagrantfile syntax
+              run: vagrant validate lab/Vagrantfile
+              
