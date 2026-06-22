@@ -1,0 +1,135 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+VAGRANTFILE_API_VERSION = "2"
+
+BOX_CPUS_1 = 2
+BOX_RAM_1  = 4096
+
+BOX_CPUS_2 = 2
+BOX_RAM_2  = 4096
+
+VM01_IP = "192.168.56.10"
+VM02_IP = "192.168.56.11"
+
+SYNC_FOLDER_TYPE   = "virtualbox"
+SYNC_FOLDER_SOURCE = File.expand_path("~/DevOps/code/github/vagrant_sync_folder")
+SYNC_FOLDER_TARGET = "/home/vagrant/scripts"
+
+NODEJS_VERSION = "20.x"
+NODEJS_SETUP_URL = "https://deb.nodesource.com/setup_#{NODEJS_VERSION}"
+
+RUNNER_VERSION = "2.308.0"
+RUNNER_URL = "https://github.com/actions/runner/releases/download/v#{RUNNER_VERSION}/actions-runner-linux-x64-#{RUNNER_VERSION}.tar.gz"
+
+ENV["VAGRANT_DISABLE_VBOXSYMLINKCREATE"] = "1"
+
+Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
+  config.vm.box_check_update = true
+  config.ssh.forward_agent = true
+
+  #
+  # VM 1 - Development Environment
+  #
+  config.vm.define "github-action-env" do |github_action_env|
+    github_action_env.vm.box = "ubuntu/jammy64"
+    github_action_env.vm.hostname = "github-action-env"
+    github_action_env.vm.network "private_network", ip: VM01_IP
+
+    github_action_env.vm.synced_folder(
+      SYNC_FOLDER_SOURCE,
+      SYNC_FOLDER_TARGET,
+      type: SYNC_FOLDER_TYPE
+    )
+
+    github_action_env.vm.provider "virtualbox" do |vb|
+      vb.gui = false
+      vb.name = "github-action-env"
+      vb.cpus = BOX_CPUS_1
+      vb.memory = BOX_RAM_1
+
+      vb.customize [
+        "modifyvm",
+        :id,
+        "--groups",
+        "/DevOps-Lab/CI-CD"
+      ]
+    end
+
+    github_action_env.vm.provision "shell", inline: <<-SHELL
+      apt-get update
+
+      apt-get install -y \
+        curl \
+        git \
+        vim \
+        build-essential
+
+      curl -fsSL #{NODEJS_SETUP_URL} | bash -
+
+      apt-get install -y nodejs
+
+      node --version
+      npm --version
+    SHELL
+
+  end
+
+  #
+  # VM 2 - GitHub Self-Hosted Runner
+  #
+  config.vm.define "github-action-runner" do |github_action_runner|
+    github_action_runner.vm.box = "generic/rocky9"
+    github_action_runner.vm.hostname = "github-action-runner"
+    github_action_runner.vm.network "private_network", ip: VM02_IP
+
+    github_action_runner.vm.synced_folder(
+      SYNC_FOLDER_SOURCE,
+      SYNC_FOLDER_TARGET,
+      type: SYNC_FOLDER_TYPE
+    )
+
+    github_action_runner.vm.provider "virtualbox" do |vb|
+      vb.gui = false
+      vb.name = "github-action-runner"
+      vb.cpus = BOX_CPUS_2
+      vb.memory = BOX_RAM_2
+
+      vb.customize [
+        "modifyvm",
+        :id,
+        "--groups",
+        "/DevOps-Lab/CI-CD"
+      ]
+    end
+
+    github_action_runner.vm.provision "shell", inline: <<-SHELL
+      dnf -y update
+
+      dnf -y install \
+        curl \
+        tar \
+        git
+
+      mkdir -p /actions-runner
+      cd /actions-runner
+
+      curl -L -o actions-runner.tar.gz "#{RUNNER_URL}"
+
+      tar xzf actions-runner.tar.gz
+
+      chown -R vagrant:vagrant /actions-runner
+
+      echo ""
+      echo "GitHub Runner descargado en /actions-runner"
+      echo ""
+      echo "Para registrarlo:"
+      echo ""
+      echo "cd /actions-runner"
+      echo "./config.sh --url https://github.com/USUARIO/REPO --token TOKEN"
+      echo "./run.sh"
+    SHELL
+
+  end
+
+end
