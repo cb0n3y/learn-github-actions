@@ -19,7 +19,7 @@ SYNC_FOLDER_TARGET = "/home/vagrant/scripts"
 NODEJS_VERSION = "20.x"
 NODEJS_SETUP_URL = "https://deb.nodesource.com/setup_#{NODEJS_VERSION}"
 
-RUNNER_VERSION = "2.308.0"
+RUNNER_VERSION = "2.335.1"
 RUNNER_URL = "https://github.com/actions/runner/releases/download/v#{RUNNER_VERSION}/actions-runner-linux-x64-#{RUNNER_VERSION}.tar.gz"
 
 ENV["VAGRANT_DISABLE_VBOXSYMLINKCREATE"] = "1"
@@ -109,10 +109,21 @@ Vagrant.configure(VAGRANTFILE_API_VERSION) do |config|
       dnf -y install \
         curl \
         tar \
-        git
+        git \
+        unzip \
+        vim \
+        jq
+      
+      sudo dnf config-manager --add-repo https://download.docker.com/linux/rhel/docker-ce.repo
+      sudo dnf -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+      sudo systemctl --now enable docker
 
-      mkdir -p /actions-runner
-      cd /actions-runner
+      # Add the current user
+      sudo usermod -a -G docker $(whoami)
+
+      mkdir -p /home/vagrant/actions-runner
+      chown -R vagrant:vagrant /home/vagrant/actions-runner
+      cd /home/vagrant/actions-runner
 
       curl -L -o actions-runner.tar.gz "#{RUNNER_URL}"
 
